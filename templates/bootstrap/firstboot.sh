@@ -22,7 +22,7 @@ log() { printf '\n[le-gladys-firstboot] %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" 
 [ -f "$BOOTSTRAP_DIR/config.env" ] && . "$BOOTSTRAP_DIR/config.env"
 
 GLADYS_REPO_URL="${GLADYS_REPO_URL:-https://github.com/BeatSkip/Le-Gladys.git}"
-GLADYS_REPO_REF="${GLADYS_REPO_REF:-feat/mistral-replace-gladys-plus}"
+GLADYS_REPO_REF="${GLADYS_REPO_REF:-master}"
 GLADYS_IMAGE="${GLADYS_IMAGE:-}"
 GLADYS_PORT="${GLADYS_PORT:-80}"
 TIMEZONE="${TIMEZONE:-Europe/Paris}"

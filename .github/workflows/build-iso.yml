@@ -6,7 +6,7 @@ on:
       gladys_repo_ref:
         description: "Le-Gladys git branch or tag to install"
         required: false
-        default: "feat/mistral-replace-gladys-plus"
+        default: "master"
       gladys_image:
         description: "Optional pre-built Docker image (empty = build from source on first boot)"
         required: false
