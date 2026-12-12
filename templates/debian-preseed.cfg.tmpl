@@ -1,0 +1,72 @@
+# Unattended Debian 12 (Bookworm) Netboot Preseed for Le-Gladys.
+# Embedded inside initrd.gz at /preseed.cfg by scripts/build-mini-iso.sh.
+
+# Locale, language, keyboard
+d-i debian-installer/locale string __LOCALE__
+d-i keyboard-configuration/xkb-keymap select __KEYBOARD_LAYOUT__
+
+# Network (DHCP on auto-detected active interface)
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string __HOSTNAME__
+d-i netcfg/get_domain string local
+d-i netcfg/wireless_wep string
+
+# Fast geo-routed Debian mirror
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+
+# Clock & timezone
+d-i clock-setup/utc boolean true
+d-i time/zone string __TIMEZONE__
+d-i clock-setup/ntp boolean true
+
+# Users (root locked; sudo-enabled user created with hashed password)
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string Le-Gladys Admin
+d-i passwd/username string __USERNAME__
+d-i passwd/user-password-crypted password __PASSWORD_HASH__
+d-i passwd/user-default-groups string sudo
+
+# Partitioning: wipe first/largest disk with guided LVM (works on UEFI & BIOS)
+d-i partman-auto/method string lvm
+d-i partman-auto-lvm/guided_size string max
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i partman-efi/non_efi_system boolean true
+
+# Base system & packages
+tasksel tasksel/first multiselect standard, ssh-server
+d-i pkgsel/include string sudo ca-certificates curl git avahi-daemon dbus bluez jq qemu-guest-agent
+d-i pkgsel/upgrade select safe-upgrade
+popularity-contest popularity-contest/participate boolean false
+
+# Bootloader (GRUB on primary disk)
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean true
+d-i grub-installer/bootdev string default
+
+# Copy Le-Gladys first-boot bootstrap from initrd into /target
+d-i preseed/late_command string \
+  mkdir -p /target/opt/le-gladys-bootstrap; \
+  cp -a /le-gladys-bootstrap/. /target/opt/le-gladys-bootstrap/; \
+  chmod +x /target/opt/le-gladys-bootstrap/firstboot.sh /target/opt/le-gladys-bootstrap/update-issue.sh; \
+  cp /target/opt/le-gladys-bootstrap/le-gladys-firstboot.service /target/etc/systemd/system/le-gladys-firstboot.service; \
+  cp /target/opt/le-gladys-bootstrap/le-gladys-issue.service /target/etc/systemd/system/le-gladys-issue.service; \
+  in-target systemctl enable avahi-daemon.service; \
+  in-target systemctl enable le-gladys-firstboot.service; \
+  in-target systemctl enable le-gladys-issue.service; \
+  echo "__USERNAME__ ALL=(ALL) NOPASSWD:ALL" > /target/etc/sudoers.d/90-le-gladys; \
+  chmod 0440 /target/etc/sudoers.d/90-le-gladys; \
+  __SSH_LATE_CMD__ true
+
+# Reboot cleanly when finished
+d-i finish-install/reboot_in_progress note

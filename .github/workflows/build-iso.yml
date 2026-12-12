@@ -1,8 +1,22 @@
-name: Build Bootable Le-Gladys Ubuntu ISO
+name: Build Bootable Le-Gladys ISO
 
 on:
   workflow_dispatch:
     inputs:
+      flavor:
+        description: "ISO flavor (mini-debian = ~63 MB fast download; ubuntu-24.04 = ~3.9 GB offline; ventoy-ubuntu-kit = ~10 KB)"
+        type: choice
+        required: true
+        default: "mini-debian"
+        options:
+          - mini-debian
+          - ubuntu-24.04
+          - ventoy-ubuntu-kit
+      publish_release:
+        description: "Publish to a GitHub Release (much faster CDN download + resume than Actions Artifacts)"
+        type: boolean
+        required: false
+        default: true
       gladys_repo_ref:
         description: "Le-Gladys git branch or tag to install"
         required: false
@@ -36,7 +50,7 @@ jobs:
       - name: Install ISO remastering tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xorriso openssl python3 python3-yaml curl
+          sudo apt-get install -y -qq xorriso openssl cpio gzip curl zip
 
       - name: Write build config
         run: |
@@ -54,22 +68,45 @@ jobs:
             sed -i "s|^KEYBOARD_LAYOUT=.*|KEYBOARD_LAYOUT=${{ inputs.keyboard_layout }}|" config.env
           fi
 
-      - name: Build bootable Ubuntu 24.04 ISO
-        run: bash ./scripts/build-iso.sh ./config.env
+      - name: Build selected artifact(s)
+        run: |
+          FLAVOR="${{ inputs.flavor || 'mini-debian' }}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            bash ./scripts/build-mini-iso.sh ./config.env
+            bash ./scripts/build-ventoy-kit.sh ./config.env
+            (cd dist/ventoy-kit && zip -rq ../le-gladys-ventoy-ubuntu-24.04-kit.zip ventoy)
+            rm -rf dist/ventoy-kit
+          elif [ "$FLAVOR" = "mini-debian" ]; then
+            bash ./scripts/build-mini-iso.sh ./config.env
+          elif [ "$FLAVOR" = "ubuntu-24.04" ]; then
+            bash ./scripts/build-iso.sh ./config.env
+          elif [ "$FLAVOR" = "ventoy-ubuntu-kit" ]; then
+            bash ./scripts/build-ventoy-kit.sh ./config.env
+            (cd dist/ventoy-kit && zip -rq ../le-gladys-ventoy-ubuntu-24.04-kit.zip ventoy)
+            rm -rf dist/ventoy-kit
+          fi
+          ls -lh dist/
 
-      - name: Upload ISO artifact (manual runs)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: le-gladys-ubuntu-24.04-iso
-          path: dist/*
-          retention-days: 14
-
-      - name: Publish GitHub Release (on v* tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release (fast CDN + resume)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/* \
-            --title "Le-Gladys Appliance ISO ${GITHUB_REF_NAME}" \
-            --generate-notes
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            TITLE="Le-Gladys Appliance ISO ${TAG}"
+            gh release create "${TAG}" dist/* --title "${TITLE}" --generate-notes
+          else
+            TAG="build-${GITHUB_RUN_NUMBER}"
+            TITLE="Le-Gladys ISO (${{ inputs.flavor || 'mini-debian' }}, build #${GITHUB_RUN_NUMBER})"
+            gh release create "${TAG}" dist/* --title "${TITLE}" --prerelease --notes "Built via workflow_dispatch (flavor: ${{ inputs.flavor || 'mini-debian' }}, branch: ${{ inputs.gladys_repo_ref || 'master' }})."
+          fi
+
+      - name: Upload Actions Artifact (uncompressed for speed)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: le-gladys-${{ inputs.flavor || 'mini-debian' }}
+          path: dist/*
+          compression-level: 0
+          retention-days: 14

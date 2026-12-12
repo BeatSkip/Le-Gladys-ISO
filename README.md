@@ -1,71 +1,73 @@
-# Le-Gladys Bootable Ubuntu 24.04 LTS ISO Builder
+# Le-Gladys Bootable ISO Builder
 
-Build a **single bootable Ubuntu 24.04 LTS Server ISO** (UEFI + BIOS hybrid) that automatically installs Ubuntu, Docker, and [Le-Gladys](https://github.com/BeatSkip/Le-Gladys) (Mistral edition) with zero manual clicks.
+Build a **bootable UEFI + BIOS appliance installer** that automatically installs Linux, Docker, and [Le-Gladys](https://github.com/BeatSkip/Le-Gladys) (Mistral edition) with zero manual clicks.
 
-Flash the resulting `.iso` to a USB drive (Rufus, BalenaEtcher, Ventoy, or `dd`) or attach it to any VM (Proxmox, KVM/libvirt, VirtualBox, VMware, Hyper-V), boot, and wait for the console banner to show your LAN URL (`http://<ip>` or `http://le-gladys.local`).
+## Choose your flavor (speed vs. offline)
 
-## How it works
+| Flavor | Download size | Best for | Build script |
+| --- | --- | --- | --- |
+| **Mini Netboot ISO (Debian 12)** *(default in CI)* | **~63 MB** (~3 sec download!) | Fast download from GitHub, boots on any USB stick or VM (UEFI + BIOS), fetches packages from your nearest Debian mirror | `./scripts/build-mini-iso.sh` |
+| **Ventoy Ubuntu 24.04 Auto-Install Kit** | **~10 KB** | Ubuntu 24.04 on a USB stick with **zero 3.9 GB GitHub download** — pair with the official Ubuntu 24.04 ISO downloaded from your fastest local mirror or torrent | `./scripts/build-ventoy-kit.sh` |
+| **Full Offline Ubuntu 24.04 Live Server ISO** | **~3.9 GB** | Single self-contained Ubuntu 24.04 `.iso` (use GitHub Releases, not Actions Artifacts, for fast CDN downloads + resume) | `./scripts/build-iso.sh` |
 
-1. **Upstream Ubuntu 24.04 LTS Live Server ISO** is downloaded from `releases.ubuntu.com` and verified against Canonical's official `SHA256SUMS` (cached in `cache/` so subsequent rebuilds take ~15 seconds).
-2. **`xorriso -boot_image any replay`** remasters the ISO in-place, preserving Ubuntu's exact UEFI + BIOS + GPT/hybrid-MBR boot sectors while injecting:
-   - `/boot/grub/grub.cfg` — 5-second boot menu defaulting to unattended install (`Install Le-Gladys (Unattended — erases primary disk)`), plus an interactive fallback entry.
-   - `/nocloud/user-data` & `/nocloud/meta-data` — Ubuntu Subiquity `autoinstall` configuration (DHCP on Ethernet, LVM on largest disk, OpenSSH, Avahi mDNS, BlueZ/D-Bus, QEMU guest agent).
-   - `/le-gladys-bootstrap/` — first-boot systemd units copied into `/opt/le-gladys-bootstrap/` during `late-commands`.
-3. **On first boot after installation**, `le-gladys-firstboot.service`:
-   - Waits for network connectivity and streams progress to `/dev/tty1` and `/var/log/le-gladys-install.log`.
-   - Installs Docker CE + Compose and runs Le-Gladys (either built from `GLADYS_REPO_URL` / `GLADYS_REPO_REF` via `deploy/vm/install.sh`, or pulled in ~30 seconds if `GLADYS_IMAGE` is set).
-   - Installs `sudo gladys-update` for one-command updates.
-   - Updates `/etc/issue` on tty1 so the screen displays `http://<ip>` and `http://le-gladys.local`.
+All three flavors run the exact same Le-Gladys first-boot installer (`templates/bootstrap/firstboot.sh`), set up `sudo gladys-update`, enable Avahi mDNS (`http://le-gladys.local`), and display the live LAN URL on console `tty1`.
 
-> **Warning:** The default boot option erases the machine's largest disk automatically after the 5-second GRUB countdown. To choose a disk manually, select **Install Ubuntu Server (Interactive)** in the GRUB menu.
+> **Warning:** The default boot option erases the machine's primary/largest disk automatically after the 5-second boot countdown. Pick the **Interactive** entry in the boot menu if you want to partition manually.
 
 ---
 
 ## Quick start
 
-### 1. Customize your build (optional)
+### Option 1 — Download from GitHub Releases (fastest, zero local tools)
+
+1. Go to **Actions → Build Bootable Le-Gladys ISO → Run workflow**.
+2. Pick a flavor:
+   - **`mini-debian`** (**~63 MB**, default — downloads in seconds!)
+   - **`ventoy-ubuntu-kit`** (**~10 KB** — drop onto a Ventoy USB next to the official Ubuntu 24.04 ISO)
+   - **`ubuntu-24.04`** (**~3.9 GB** — full Ubuntu ISO)
+3. Keep **`publish_release`** checked (default): GitHub Releases serves the raw `.iso` from Fastly CDN with full speed and resume support (much faster than GitHub Actions Artifact `.zip` downloads).
+
+### Option 2 — Ventoy Ubuntu 24.04 USB (zero 3.9 GB GitHub download, works right on Windows)
+
+1. Format a USB stick with [Ventoy](https://www.ventoy.net/).
+2. Download the official Ubuntu 24.04 Live Server ISO from your fastest mirror (or official `.torrent`) at [releases.ubuntu.com/24.04](https://releases.ubuntu.com/24.04/) and copy it to the root of the Ventoy USB.
+3. Generate the ~10 KB `ventoy/` folder locally (works in Git Bash on Windows, Linux, or macOS — no Docker/WSL needed):
+   ```bash
+   cp config.env.example config.env   # optional: set password / SSH key / timezone
+   bash ./scripts/build-ventoy-kit.sh
+   ```
+4. Copy `dist/ventoy-kit/ventoy/` to the root of the Ventoy USB stick (next to the Ubuntu ISO) and boot!
+
+### Option 3 — Build an ISO locally
 
 ```bash
-cp config.env.example config.env
+cp config.env.example config.env   # customize password / SSH key / timezone
 ```
 
-Edit `config.env` to set your own `PASSWORD`, `SSH_AUTHORIZED_KEY`, `TIMEZONE`, `KEYBOARD_LAYOUT`, `GLADYS_REPO_REF`, or `INSTALL_TAILSCALE=true`. (`config.env` is gitignored so credentials never get committed.)
-
-### 2. Build the ISO
-
-**On Windows (PowerShell + Docker Desktop):**
-
-```powershell
-.\build-iso.ps1
-```
-
-**On Linux / WSL2:**
-
-```bash
-sudo apt-get install -y xorriso openssl python3 python3-yaml curl
-./scripts/build-iso.sh
-```
-
-**In GitHub Actions (zero local setup):**
-
-Push this folder as its own GitHub repository and either:
-- Run **Actions → Build Bootable Le-Gladys Ubuntu ISO → Run workflow** to download the ISO artifact, or
-- Push a tag (`git tag v1.0.0 && git push --tags`) to automatically publish a GitHub Release with the `.iso` and `.sha256` attached.
-
-Output lands in `dist/le-gladys-ubuntu-24.04-amd64.iso` (+ `.sha256`).
+- **Linux / WSL2:**
+  ```bash
+  sudo apt-get install -y xorriso openssl cpio gzip curl
+  ./scripts/build-mini-iso.sh      # ~63 MB Debian 12 netboot ISO
+  # or:
+  ./scripts/build-iso.sh           # ~3.9 GB Ubuntu 24.04 offline ISO
+  ```
+- **Windows (PowerShell + Docker Desktop):**
+  ```powershell
+  .\build-iso.ps1
+  ```
 
 ---
 
 ## Flashing & booting
 
-- **USB stick (Windows):** [Rufus](https://rufus.ie/) (DD Image mode recommended) or [BalenaEtcher](https://etcher.balena.io/) or [Ventoy](https://www.ventoy.net/).
+- **USB stick (Windows):** [Rufus](https://rufus.ie/) (DD Image mode recommended), [BalenaEtcher](https://etcher.balena.io/), or [Ventoy](https://www.ventoy.net/).
 - **USB stick (Linux/macOS):**
   ```bash
-  sudo dd if=dist/le-gladys-ubuntu-24.04-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+  sudo dd if=dist/le-gladys-mini-debian12-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
   ```
 - **VM (Proxmox / VirtualBox / VMware / KVM / Hyper-V):**
   - Give the VM **2+ vCPU**, **4 GB RAM** (for the first-boot Docker build; 1–2 GB after), **32 GB disk**, and **bridged networking** (so Gladys can discover LAN smart-home devices).
-  - Attach `dist/le-gladys-ubuntu-24.04-amd64.iso` as CD/DVD and boot.
+  - Attach the `.iso` as CD/DVD and boot.
 
 ## After first boot
 
@@ -76,10 +78,3 @@ Output lands in `dist/le-gladys-ubuntu-24.04-amd64.iso` (+ `.sha256`).
    ```bash
    sudo gladys-update
    ```
-
-## Hardware requirements
-
-- **Architecture:** x86_64 (`amd64`) — mini-PC (Intel N100/NUC), old laptop, or VM
-- **RAM:** 4 GB recommended for building from source on first boot (2 GB if using a pre-built `GLADYS_IMAGE`)
-- **Disk:** 32 GB minimum
-- **Network:** Ethernet with DHCP and internet access during first boot

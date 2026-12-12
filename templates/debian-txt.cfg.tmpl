@@ -1,0 +1,10 @@
+default le-gladys
+label le-gladys
+	menu label ^Install Le-Gladys (Unattended - erases primary disk)
+	menu default
+	kernel linux
+	append auto=true priority=critical vga=788 initrd=initrd.gz --- quiet
+label install
+	menu label Install Debian 12 (^Interactive - manual disk setup)
+	kernel linux
+	append vga=788 initrd=initrd.gz --- quiet
