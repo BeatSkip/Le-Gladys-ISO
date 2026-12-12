@@ -1,0 +1,11 @@
+# Output ISOs and cached upstream Ubuntu images
+dist/
+cache/
+build/
+
+# Local customized config (keep secrets/passwords/keys out of git)
+config.env
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

@@ -1,0 +1,15 @@
+[Unit]
+Description=Le-Gladys First-Boot Installer
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/le-gladys-installed
+
+[Service]
+Type=oneshot
+ExecStart=/opt/le-gladys-bootstrap/firstboot.sh
+RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,75 @@
+name: Build Bootable Le-Gladys Ubuntu ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      gladys_repo_ref:
+        description: "Le-Gladys git branch or tag to install"
+        required: false
+        default: "feat/mistral-replace-gladys-plus"
+      gladys_image:
+        description: "Optional pre-built Docker image (empty = build from source on first boot)"
+        required: false
+        default: ""
+      timezone:
+        description: "Default timezone"
+        required: false
+        default: "Europe/Paris"
+      keyboard_layout:
+        description: "Default keyboard layout"
+        required: false
+        default: "us"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ISO remastering tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso openssl python3 python3-yaml curl
+
+      - name: Write build config
+        run: |
+          cp config.env.example config.env
+          if [ -n "${{ inputs.gladys_repo_ref }}" ]; then
+            sed -i "s|^GLADYS_REPO_REF=.*|GLADYS_REPO_REF=${{ inputs.gladys_repo_ref }}|" config.env
+          fi
+          if [ -n "${{ inputs.gladys_image }}" ]; then
+            sed -i "s|^GLADYS_IMAGE=.*|GLADYS_IMAGE=${{ inputs.gladys_image }}|" config.env
+          fi
+          if [ -n "${{ inputs.timezone }}" ]; then
+            sed -i "s|^TIMEZONE=.*|TIMEZONE=${{ inputs.timezone }}|" config.env
+          fi
+          if [ -n "${{ inputs.keyboard_layout }}" ]; then
+            sed -i "s|^KEYBOARD_LAYOUT=.*|KEYBOARD_LAYOUT=${{ inputs.keyboard_layout }}|" config.env
+          fi
+
+      - name: Build bootable Ubuntu 24.04 ISO
+        run: bash ./scripts/build-iso.sh ./config.env
+
+      - name: Upload ISO artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: le-gladys-ubuntu-24.04-iso
+          path: dist/*
+          retention-days: 14
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "Le-Gladys Appliance ISO ${GITHUB_REF_NAME}" \
+            --generate-notes

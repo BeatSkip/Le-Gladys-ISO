@@ -1,0 +1,11 @@
+[Unit]
+Description=Update /etc/issue with Le-Gladys URL and status
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/le-gladys-bootstrap/update-issue.sh
+
+[Install]
+WantedBy=multi-user.target

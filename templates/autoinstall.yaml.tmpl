@@ -1,0 +1,66 @@
+#cloud-config
+# Unattended Ubuntu 24.04 LTS Server installation for Le-Gladys.
+# Rendered by scripts/render-autoinstall.sh from templates/autoinstall.yaml.tmpl.
+autoinstall:
+  version: 1
+  early-commands:
+    - echo "Le-Gladys unattended installer starting..." > /dev/tty1 || true
+  locale: __LOCALE__
+  keyboard:
+    layout: __KEYBOARD_LAYOUT__
+  timezone: __TIMEZONE__
+  network:
+    version: 2
+    ethernets:
+      all-en:
+        match:
+          name: "en*"
+        dhcp4: true
+        dhcp6: true
+        optional: true
+      all-eth:
+        match:
+          name: "eth*"
+        dhcp4: true
+        dhcp6: true
+        optional: true
+  identity:
+    hostname: __HOSTNAME__
+    username: __USERNAME__
+    password: "__PASSWORD_HASH__"
+  ssh:
+    install-server: true
+    allow-pw: __ALLOW_SSH_PASSWORD__
+__SSH_AUTHORIZED_KEYS_BLOCK__
+  storage:
+    layout:
+      name: lvm
+      match:
+        size: largest
+      sizing-policy: all
+  packages:
+    - ca-certificates
+    - curl
+    - git
+    - avahi-daemon
+    - dbus
+    - bluez
+    - jq
+    - qemu-guest-agent
+  updates: security
+  user-data:
+    disable_root: true
+    package_update: false
+    package_upgrade: false
+  late-commands:
+    - mkdir -p /target/opt/le-gladys-bootstrap
+    - cp -a /cdrom/le-gladys-bootstrap/. /target/opt/le-gladys-bootstrap/
+    - chmod +x /target/opt/le-gladys-bootstrap/firstboot.sh /target/opt/le-gladys-bootstrap/update-issue.sh
+    - cp /target/opt/le-gladys-bootstrap/le-gladys-firstboot.service /target/etc/systemd/system/le-gladys-firstboot.service
+    - cp /target/opt/le-gladys-bootstrap/le-gladys-issue.service /target/etc/systemd/system/le-gladys-issue.service
+    - curtin in-target --target=/target -- systemctl enable avahi-daemon.service
+    - curtin in-target --target=/target -- systemctl enable le-gladys-firstboot.service
+    - curtin in-target --target=/target -- systemctl enable le-gladys-issue.service
+    - echo "__USERNAME__ ALL=(ALL) NOPASSWD:ALL" > /target/etc/sudoers.d/90-le-gladys
+    - chmod 0440 /target/etc/sudoers.d/90-le-gladys
+  shutdown: reboot
